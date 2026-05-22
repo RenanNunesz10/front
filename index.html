@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lyrics API - Front-end</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen font-sans text-gray-800">
+
+    <header class="bg-indigo-600 text-white p-6 shadow-md">
+        <div class="max-w-4xl mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-bold">🎵 Lyrics API Dashboard</h1>
+        </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto mt-8 p-4">
+        
+        <section class="bg-white p-6 rounded-lg shadow-sm border border-gray-200 mb-8">
+            <h2 class="text-xl font-semibold mb-4">1. Autenticação</h2>
+            <p class="text-sm text-gray-600 mb-4">Insira sua API Key para ter acesso aos dados do catálogo.</p>
+            <div class="flex gap-4">
+                <input type="text" id="apiKeyInput" placeholder="Ex: lyrics-secreta-123" 
+                    class="flex-1 border border-gray-300 rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <button onclick="buscarMusicas()" 
+                    class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded font-medium transition-colors">
+                    Buscar Músicas
+                </button>
+            </div>
+            <p id="mensagemErro" class="text-red-500 text-sm mt-2 hidden"></p>
+        </section>
+
+        <section>
+            <h2 class="text-xl font-semibold mb-4">2. Catálogo de Músicas</h2>
+            
+            <div id="loading" class="hidden text-center text-gray-500 py-8">
+                Carregando dados da API...
+            </div>
+
+            <div id="songsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                </div>
+            
+            <div id="emptyState" class="hidden text-center bg-white p-8 rounded-lg shadow-sm border border-gray-200 text-gray-500">
+                Nenhuma música encontrada ou aguardando busca.
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const API_URL = 'https://lyricsapi-ksfc.onrender.com/songs';
+
+        async function buscarMusicas() {
+            const apiKey = document.getElementById('apiKeyInput').value;
+            const erroEl = document.getElementById('mensagemErro');
+            const gridEl = document.getElementById('songsGrid');
+            const loadingEl = document.getElementById('loading');
+            const emptyEl = document.getElementById('emptyState');
+
+            // Reseta a tela
+            erroEl.classList.add('hidden');
+            gridEl.innerHTML = '';
+            emptyEl.classList.add('hidden');
+            loadingEl.classList.remove('hidden');
+
+            if (!apiKey) {
+                mostrarErro("Por favor, insira uma API Key.");
+                return;
+            }
+
+            try {
+                // Faz a requisição para o Spring Boot enviando o Header X-API-Key
+                const response = await fetch(API_URL, {
+                    method: 'GET',
+                    headers: {
+                        'X-API-Key': apiKey,
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (response.status === 401) {
+                    mostrarErro("Acesso Negado! Verifique se a sua API Key está correta.");
+                    return;
+                }
+                
+                if (response.status === 429) {
+                    mostrarErro("Limite de requisições estourado (Rate Limit). Tente novamente em instantes.");
+                    return;
+                }
+
+                if (!response.ok) {
+                    mostrarErro(`Erro na API: ${response.status} - ${response.statusText}`);
+                    return;
+                }
+
+                const data = await response.json();
+                loadingEl.classList.add('hidden');
+
+                // Lida com a estrutura HATEOAS (_embedded)
+                let songs = [];
+                if (data._embedded) {
+                    // Pega o primeiro array que encontrar dentro do _embedded (ex: songList)
+                    const key = Object.keys(data._embedded)[0];
+                    songs = data._embedded[key];
+                }
+
+                if (songs.length === 0) {
+                    emptyEl.classList.remove('hidden');
+                    return;
+                }
+
+                // Renderiza os cards na tela
+                songs.forEach(song => {
+                    const card = document.createElement('div');
+                    card.className = "bg-white p-5 rounded-lg shadow-sm border border-gray-200 hover:shadow-md transition-shadow";
+                    
+                    // Ajuste os campos abaixo (title, language, artist) de acordo com os atributos exatos da sua classe Song no Java
+                    card.innerHTML = `
+                        <h3 class="text-lg font-bold text-gray-800">${song.title || 'Título Desconhecido'}</h3>
+                        <p class="text-sm text-gray-500 mt-1">Idioma: <span class="font-medium">${song.language || 'N/A'}</span></p>
+                        <div class="mt-4 pt-4 border-t border-gray-100 text-xs text-gray-400">
+                            <p>ID da Música: ${song.id || 'N/A'}</p>
+                        </div>
+                    `;
+                    gridEl.appendChild(card);
+                });
+
+            } catch (error) {
+                mostrarErro("Erro ao conectar com o servidor. O Spring Boot está rodando?");
+            }
+        }
+
+        function mostrarErro(mensagem) {
+            document.getElementById('loading').classList.add('hidden');
+            const erroEl = document.getElementById('mensagemErro');
+            erroEl.textContent = mensagem;
+            erroEl.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
