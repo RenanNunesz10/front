@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lyrics API - Front-end</title>
+    <title>Lyrics API - Dashboard CRUD</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-gray-100 min-h-screen font-sans text-gray-800">
@@ -17,123 +17,249 @@
     <main class="max-w-4xl mx-auto mt-8 p-4">
         
         <section class="bg-white p-6 rounded-lg shadow-sm border border-gray-200 mb-8">
-            <h2 class="text-xl font-semibold mb-4">1. Autenticação</h2>
-            <p class="text-sm text-gray-600 mb-4">Insira sua API Key para ter acesso aos dados do catálogo.</p>
-            <div class="flex gap-4">
-                <input type="text" id="apiKeyInput" placeholder="Ex: lyrics-secreta-123" 
-                    class="flex-1 border border-gray-300 rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                <button onclick="buscarMusicas()" 
-                    class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded font-medium transition-colors">
-                    Buscar Músicas
+            <div class="flex flex-col md:flex-row justify-between items-end gap-4">
+                <div class="flex-1 w-full">
+                    <label class="block text-sm text-gray-600 mb-2 font-medium">1. Autenticação (API Key)</label>
+                    <div class="flex gap-4">
+                        <input type="text" id="apiKeyInput" placeholder="Sua chave de acesso secreta" 
+                            class="flex-1 border border-gray-300 rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <button onclick="buscarMusicas()" 
+                            class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded font-medium transition-colors">
+                            Listar Músicas
+                        </button>
+                    </div>
+                </div>
+                <button onclick="abrirModal()" class="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded font-medium transition-colors whitespace-nowrap">
+                    + Nova Música
                 </button>
             </div>
-            <p id="mensagemErro" class="text-red-500 text-sm mt-2 hidden"></p>
+            <p id="mensagemGeral" class="text-sm mt-3 hidden"></p>
         </section>
 
         <section>
             <h2 class="text-xl font-semibold mb-4">2. Catálogo de Músicas</h2>
             
-            <div id="loading" class="hidden text-center text-gray-500 py-8">
-                Carregando dados da API...
-            </div>
-
-            <div id="songsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                </div>
-            
-            <div id="emptyState" class="hidden text-center bg-white p-8 rounded-lg shadow-sm border border-gray-200 text-gray-500">
-                Nenhuma música encontrada ou aguardando busca.
+            <div id="loading" class="hidden text-center text-gray-500 py-8">Carregando dados da API...</div>
+            <div id="songsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            <div id="emptyState" class="text-center bg-white p-8 rounded-lg shadow-sm border border-gray-200 text-gray-500">
+                Insira sua chave e clique em "Listar Músicas" para começar.
             </div>
         </section>
     </main>
 
+    <div id="songModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-lg p-6 w-full max-w-md">
+            <h3 id="modalTitle" class="text-xl font-bold mb-4">Cadastrar Nova Música</h3>
+            
+            <form id="songForm" onsubmit="salvarMusica(event)">
+                <input type="hidden" id="songId"> <div class="mb-4">
+                    <label class="block text-sm text-gray-600 mb-1">Título da Música *</label>
+                    <input type="text" id="songTitle" required class="w-full border border-gray-300 rounded px-3 py-2">
+                </div>
+                
+                <div class="mb-4">
+                    <label class="block text-sm text-gray-600 mb-1">Idioma (Ex: EN_US, PT_BR) *</label>
+                    <input type="text" id="songLang" required class="w-full border border-gray-300 rounded px-3 py-2">
+                </div>
+
+                <div class="flex gap-4 mb-6">
+                    <div class="flex-1">
+                        <label class="block text-sm text-gray-600 mb-1">ID do Artista *</label>
+                        <input type="number" id="artistId" required class="w-full border border-gray-300 rounded px-3 py-2">
+                    </div>
+                    <div class="flex-1">
+                        <label class="block text-sm text-gray-600 mb-1">ID do Álbum *</label>
+                        <input type="number" id="albumId" required class="w-full border border-gray-300 rounded px-3 py-2">
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-3">
+                    <button type="button" onclick="fecharModal()" class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded">Cancelar</button>
+                    <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded">Salvar Música</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <script>
+        // URL da sua API no Render
         const API_URL = 'https://lyricsapi-ksfc.onrender.com/songs';
 
+        function getApiKey() {
+            return document.getElementById('apiKeyInput').value;
+        }
+
+        function mostrarMensagem(texto, tipo = 'erro') {
+            const msgEl = document.getElementById('mensagemGeral');
+            msgEl.textContent = texto;
+            msgEl.className = `text-sm mt-3 ${tipo === 'erro' ? 'text-red-500' : 'text-green-600'}`;
+            msgEl.classList.remove('hidden');
+            setTimeout(() => msgEl.classList.add('hidden'), 5000);
+        }
+
+        // ==========================================
+        // READ: Buscar e Listar Músicas
+        // ==========================================
         async function buscarMusicas() {
-            const apiKey = document.getElementById('apiKeyInput').value;
-            const erroEl = document.getElementById('mensagemErro');
-            const gridEl = document.getElementById('songsGrid');
-            const loadingEl = document.getElementById('loading');
-            const emptyEl = document.getElementById('emptyState');
+            const apiKey = getApiKey();
+            if (!apiKey) return mostrarMensagem("Por favor, insira uma API Key.");
 
-            // Reseta a tela
-            erroEl.classList.add('hidden');
-            gridEl.innerHTML = '';
-            emptyEl.classList.add('hidden');
-            loadingEl.classList.remove('hidden');
-
-            if (!apiKey) {
-                mostrarErro("Por favor, insira uma API Key.");
-                return;
-            }
+            document.getElementById('loading').classList.remove('hidden');
+            document.getElementById('emptyState').classList.add('hidden');
+            document.getElementById('songsGrid').innerHTML = '';
 
             try {
-                // Faz a requisição para o Spring Boot enviando o Header X-API-Key
-                const response = await fetch(API_URL, {
-                    method: 'GET',
-                    headers: {
-                        'X-API-Key': apiKey,
-                        'Accept': 'application/json'
-                    }
-                });
-
-                if (response.status === 401) {
-                    mostrarErro("Acesso Negado! Verifique se a sua API Key está correta.");
-                    return;
-                }
+                const response = await fetch(API_URL, { headers: { 'X-API-Key': apiKey } });
                 
-                if (response.status === 429) {
-                    mostrarErro("Limite de requisições estourado (Rate Limit). Tente novamente em instantes.");
-                    return;
-                }
-
-                if (!response.ok) {
-                    mostrarErro(`Erro na API: ${response.status} - ${response.statusText}`);
-                    return;
-                }
+                if (response.status === 401) return mostrarMensagem("API Key inválida.");
+                if (response.status === 429) return mostrarMensagem("Rate Limit atingido. Aguarde alguns segundos.");
+                if (!response.ok) return mostrarMensagem(`Erro: ${response.status}`);
 
                 const data = await response.json();
-                loadingEl.classList.add('hidden');
-
-                // Lida com a estrutura HATEOAS (_embedded)
                 let songs = [];
                 if (data._embedded) {
-                    // Pega o primeiro array que encontrar dentro do _embedded (ex: songList)
                     const key = Object.keys(data._embedded)[0];
                     songs = data._embedded[key];
                 }
 
+                document.getElementById('loading').classList.add('hidden');
+
                 if (songs.length === 0) {
-                    emptyEl.classList.remove('hidden');
+                    document.getElementById('emptyState').classList.remove('hidden');
+                    document.getElementById('emptyState').innerText = "Nenhuma música no catálogo.";
                     return;
                 }
 
-                // Renderiza os cards na tela
-                songs.forEach(song => {
-                    const card = document.createElement('div');
-                    card.className = "bg-white p-5 rounded-lg shadow-sm border border-gray-200 hover:shadow-md transition-shadow";
-                    
-                    // Ajuste os campos abaixo (title, language, artist) de acordo com os atributos exatos da sua classe Song no Java
-                    card.innerHTML = `
-                        <h3 class="text-lg font-bold text-gray-800">${song.title || 'Título Desconhecido'}</h3>
-                        <p class="text-sm text-gray-500 mt-1">Idioma: <span class="font-medium">${song.language || 'N/A'}</span></p>
-                        <div class="mt-4 pt-4 border-t border-gray-100 text-xs text-gray-400">
-                            <p>ID da Música: ${song.id || 'N/A'}</p>
-                        </div>
-                    `;
-                    gridEl.appendChild(card);
-                });
-
+                songs.forEach(renderizarCard);
             } catch (error) {
-                mostrarErro("Erro ao conectar com o servidor. O Spring Boot está rodando?");
+                mostrarMensagem("Erro ao conectar com a API. Ela pode estar 'acordando' no Render. Tente novamente.");
+                document.getElementById('loading').classList.add('hidden');
             }
         }
 
-        function mostrarErro(mensagem) {
-            document.getElementById('loading').classList.add('hidden');
-            const erroEl = document.getElementById('mensagemErro');
-            erroEl.textContent = mensagem;
-            erroEl.classList.remove('hidden');
+        function renderizarCard(song) {
+            // Ajustando para evitar erros caso o objeto artist/album seja nulo
+            const artistId = song.artist ? song.artist.id : '';
+            const albumId = song.album ? song.album.id : '';
+
+            const card = document.createElement('div');
+            card.className = "bg-white p-5 rounded-lg shadow-sm border border-gray-200 flex flex-col justify-between";
+            card.innerHTML = `
+                <div>
+                    <h3 class="text-lg font-bold text-gray-800">${song.title}</h3>
+                    <p class="text-sm text-gray-500 mt-1">Idioma: <span class="font-medium">${song.language}</span></p>
+                    <p class="text-xs text-gray-400 mt-1">Artista ID: ${artistId} | Álbum ID: ${albumId}</p>
+                </div>
+                <div class="mt-4 pt-4 border-t border-gray-100 flex justify-end gap-2">
+                    <button onclick='abrirModal(${JSON.stringify(song)})' class="text-sm text-indigo-600 hover:text-indigo-800 font-medium px-2 py-1">Editar</button>
+                    <button onclick="deletarMusica(${song.id})" class="text-sm text-red-600 hover:text-red-800 font-medium px-2 py-1">Excluir</button>
+                </div>
+            `;
+            document.getElementById('songsGrid').appendChild(card);
+        }
+
+        // ==========================================
+        // DELETE: Excluir Música
+        // ==========================================
+        async function deletarMusica(id) {
+            if (!confirm("Tem certeza que deseja excluir esta música?")) return;
+            
+            const apiKey = getApiKey();
+            try {
+                const response = await fetch(`${API_URL}/${id}`, {
+                    method: 'DELETE',
+                    headers: { 'X-API-Key': apiKey }
+                });
+
+                if (response.ok) {
+                    mostrarMensagem("Música excluída com sucesso!", "sucesso");
+                    buscarMusicas(); // Recarrega a lista
+                } else {
+                    mostrarMensagem("Erro ao excluir música.");
+                }
+            } catch (error) {
+                mostrarMensagem("Erro de conexão ao excluir.");
+            }
+        }
+
+        // ==========================================
+        // CONTROLES DO MODAL (CREATE / UPDATE)
+        // ==========================================
+        function abrirModal(song = null) {
+            if (!getApiKey()) return mostrarMensagem("Insira a API Key antes de cadastrar.");
+            
+            const form = document.getElementById('songForm');
+            form.reset();
+            
+            if (song) {
+                // Modo Edição
+                document.getElementById('modalTitle').textContent = "Editar Música";
+                document.getElementById('songId').value = song.id;
+                document.getElementById('songTitle').value = song.title;
+                document.getElementById('songLang').value = song.language;
+                document.getElementById('artistId').value = song.artist ? song.artist.id : '';
+                document.getElementById('albumId').value = song.album ? song.album.id : '';
+            } else {
+                // Modo Criação
+                document.getElementById('modalTitle').textContent = "Cadastrar Nova Música";
+                document.getElementById('songId').value = '';
+            }
+            
+            document.getElementById('songModal').classList.remove('hidden');
+        }
+
+        function fecharModal() {
+            document.getElementById('songModal').classList.add('hidden');
+        }
+
+        // ==========================================
+        // CREATE & UPDATE: Salvar Música
+        // ==========================================
+        async function salvarMusica(event) {
+            event.preventDefault(); // Evita recarregar a página
+            const apiKey = getApiKey();
+            
+            const songId = document.getElementById('songId').value;
+            const isEditing = songId !== '';
+            
+            // Monta o objeto JSON igualzinho a sua entidade no Spring Boot
+            const payload = {
+                title: document.getElementById('songTitle').value,
+                language: document.getElementById('songLang').value,
+                artist: { id: document.getElementById('artistId').value },
+                album: { id: document.getElementById('albumId').value }
+            };
+
+            const headers = {
+                'Content-Type': 'application/json',
+                'X-API-Key': apiKey
+            };
+
+            // Se for POST (Criação), nós mandamos o header de Idempotência!
+            if (!isEditing) {
+                // Gera um ID único aleatório (UUID) para a chave de idempotência
+                headers['X-Idempotency-Key'] = crypto.randomUUID(); 
+            }
+
+            try {
+                const response = await fetch(isEditing ? `${API_URL}/${songId}` : API_URL, {
+                    method: isEditing ? 'PUT' : 'POST',
+                    headers: headers,
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.status === 409) {
+                    mostrarMensagem("Requisição duplicada barrada pela Idempotência!", "erro");
+                } else if (response.ok || response.status === 201) {
+                    mostrarMensagem(`Música ${isEditing ? 'atualizada' : 'cadastrada'} com sucesso!`, "sucesso");
+                    fecharModal();
+                    buscarMusicas(); // Atualiza a tela
+                } else {
+                    mostrarMensagem(`Erro na operação: Verifique os dados (Artistas e Álbuns informados precisam existir no banco).`);
+                }
+            } catch (error) {
+                mostrarMensagem("Erro de conexão ao salvar.");
+            }
         }
     </script>
 </body>
